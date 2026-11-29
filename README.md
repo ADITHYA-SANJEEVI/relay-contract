@@ -674,7 +674,7 @@ instead of squeezing the entire desktop table into 390 pixels.
 
 # Testing
 
-Relay's current recorded backend validation totals **271 passing tests** across the frozen execution kernel and R1 operator visibility suites.
+The historical Windows-oriented checkpoint recorded **271 passing backend tests** across the frozen execution kernel and R1 operator visibility suites. This table is historical, not the current Ubuntu test count. For post-repair Linux results and remaining limits, see the [Ubuntu audit](docs/UBUNTU_AUDIT.md) and the pull request checks.
 
 | Suite | Passing tests |
 |---|---:|
@@ -726,7 +726,7 @@ with annotated milestone tag:
 relay-frontend-v2-final
 ```
 
-The final frontend checkpoint passed:
+That historical frontend checkpoint reported (not a new Ubuntu run):
 
 ```text
 46 / 46 tests
@@ -877,14 +877,17 @@ Relay currently targets trusted local development and reproducible testing.
 
 The pinned environment includes PostgreSQL and a locally built versioned MinIO-compatible object store.
 
-For Ubuntu or WSL2, follow the [native Ubuntu setup and Docker session checks](docs/UBUNTU.md).
+For Ubuntu 24.04 or WSL2, follow the [native Ubuntu setup and Docker session checks](docs/UBUNTU.md).
+Start with the [contributor setup](CONTRIBUTING.md) to clone the repository.
+Linux process cleanup is verified under its documented trusted-workload assumptions;
+full Windows backend regression after these changes remains unverified.
 It covers isolated Compose projects, migrations, API startup, workers, recovery,
 and CI. Keep the checkout and its virtual environment on the Linux filesystem.
 
 First setup from Ubuntu Bash, after verifying Docker access from this session:
 
 ```bash
-cd /home/adith/projects/relay-ubuntu
+cd ~/projects/relay-contract
 # Install standalone uv 0.12.21 first; see docs/UBUNTU.md.
 uv sync --locked --python /usr/bin/python3 --cache-dir .cache/uv
 .venv/bin/python scripts/init_env.py \
@@ -904,7 +907,7 @@ Desktop. Preserve an existing `.env`; credentials must match its retained data.
 Initial setup from Windows PowerShell:
 
 ```powershell
-Set-Location "C:\Users\adith\OneDrive\Desktop\relay-contract"
+Set-Location "$HOME\projects\relay-contract"
 
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install uv==0.12.21
@@ -942,7 +945,7 @@ with `RELAY_WORKER_BOOTSTRAP_TOKEN` supplied as described in the
 [Ubuntu worker instructions](docs/UBUNTU.md#api-worker-and-recovery).
 
 ```powershell
-Set-Location "C:\Users\adith\OneDrive\Desktop\relay-contract"
+Set-Location "$HOME\projects\relay-contract"
 
 .\.venv\Scripts\python.exe scripts/run_worker.py `
     --base-url http://127.0.0.1:8000 `
@@ -976,7 +979,7 @@ The recovery process is independent from worker execution.
 On Ubuntu: `.venv/bin/python scripts/run_recovery.py --env-file .env`.
 
 ```powershell
-Set-Location "C:\Users\adith\OneDrive\Desktop\relay-contract"
+Set-Location "$HOME\projects\relay-contract"
 
 .\.venv\Scripts\python.exe scripts/run_recovery.py --env-file .env
 ```
@@ -995,11 +998,12 @@ The recorded backend suites are intentionally run as separate invocations.
 
 On Ubuntu, `bash scripts/test_backend.sh` runs all suites serially, including
 the real database, storage, process, and fault gates. Local results are recorded
-in [Ubuntu evidence](docs/UBUNTU_EVIDENCE.md); the
+in the [post-repair audit](docs/UBUNTU_AUDIT.md) and
+[historical Ubuntu evidence](docs/UBUNTU_EVIDENCE.md); the
 [Ubuntu CI workflow](.github/workflows/ubuntu.yml) runs the same backend command.
 
 ```powershell
-Set-Location "C:\Users\adith\OneDrive\Desktop\relay-contract"
+Set-Location "$HOME\projects\relay-contract"
 
 .\.venv\Scripts\python.exe -m pytest tests/operator_visibility -q --maxfail=1
 .\.venv\Scripts\python.exe -m pytest tests/faults -q --maxfail=1
@@ -1034,7 +1038,7 @@ frontend/
 Install dependencies:
 
 ```powershell
-Set-Location "C:\Users\adith\OneDrive\Desktop\relay-contract\frontend"
+Set-Location "$HOME\projects\relay-contract\frontend"
 
 npm ci
 ```
@@ -1485,3 +1489,12 @@ B.Tech Computer Science and Engineering
 SRM Institute of Science and Technology
 
 Relay is an individual engineering project focused on distributed execution, failure recovery, concurrency control, result authority, artifact integrity, and operator observability.
+
+## Contributing and licensing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, test gates, bug reports and
+correctness expectations. Relay currently has no project license; public source
+availability is not an open-source license grant. The proposed license and
+third-party obligations are recorded in [licensing review](docs/LICENSING.md).
+The [engineering handoff](docs/UBUNTU_HANDOFF.md) explains the Linux changes and
+their evidence.

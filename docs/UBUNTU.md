@@ -1,6 +1,6 @@
 # Ubuntu and WSL2 development
 
-Use a checkout on the Linux filesystem, such as `/home/adith/projects/relay-ubuntu`,
+Use a checkout on the Linux filesystem, such as `~/projects/relay-contract`,
 with a Linux Python 3.12 interpreter. Create a new Linux `.venv`; Windows virtual
 environments and `Scripts/python.exe` are not reusable here. Linux cleanup uses
 procfs, unprivileged child-subreaper support, and pidfds (kernel 5.4+ for the test
@@ -15,7 +15,7 @@ Run these in the same session that will launch Relay or its tests, including a
 Codex session:
 
 ```bash
-cd /home/adith/projects/relay-ubuntu
+cd ~/projects/relay-contract
 id
 id "$USER"
 getent group docker
@@ -47,7 +47,7 @@ is an alternative only when the distro's optional venv package is installed;
 that alternative was not completed on this Ubuntu host.
 
 ```bash
-cd /home/adith/projects/relay-ubuntu
+cd ~/projects/relay-contract
 uv --version  # Must be 0.12.21 for these recorded gates.
 uv sync --locked --python /usr/bin/python3 --cache-dir .cache/uv
 
@@ -103,7 +103,7 @@ directly in the subprocess environment. Its value never enters shell command
 substitution/arguments, even if shell tracing is enabled:
 
 ```bash
-cd /home/adith/projects/relay-ubuntu
+cd ~/projects/relay-contract
 .venv/bin/python - <<'PY'
 import os, subprocess, sys
 from dotenv import dotenv_values
@@ -140,7 +140,7 @@ not grant or revoke database ownership.
 ## Validation and CI
 
 ```bash
-cd /home/adith/projects/relay-ubuntu
+cd ~/projects/relay-contract
 bash scripts/test_backend.sh
 cd frontend
 PUPPETEER_SKIP_DOWNLOAD=true npm ci --no-audit --no-fund
