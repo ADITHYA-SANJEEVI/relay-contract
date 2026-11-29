@@ -1,0 +1,72 @@
+name: Ubuntu compatibility
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      UV_CACHE_DIR: ${{ github.workspace }}/.cache/uv
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12.3'
+      - name: Verify runner Docker access
+        run: |
+          id
+          stat -c '%A %U %G %n' /var/run/docker.sock
+          docker info --format '{{.ServerVersion}}'
+          docker compose version
+      - name: Install locked Python environment
+        run: |
+          python -m pip install uv==0.12.21
+          uv sync --locked
+      - name: Provision isolated real services
+        run: |
+          .venv/bin/python scripts/init_env.py --project-name relay-ci --postgres-port 54329 --s3-port 9001
+          docker compose config --quiet
+          docker compose build minio
+          docker compose up -d --wait postgres minio
+          docker compose run --rm -T minio-setup < /dev/null
+          .venv/bin/python scripts/init_db.py
+          .venv/bin/python scripts/init_api_env.py
+      - name: Run all backend gates
+        run: bash scripts/test_backend.sh
+      - name: Stop CI services
+        if: always()
+        # The runner is disposable; retain volumes and never apply local cleanup.
+        run: |
+          if test -f .env; then docker compose stop; fi
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
