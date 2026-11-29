@@ -14,10 +14,12 @@ import sqlalchemy as sa
 
 from relay.control.common import wire
 from relay.db import schema as db
+from relay.worker.posix import child_reaper
 from tests.integration.conftest import ROOT, claim, register, submission, submit_job, verified_input
 from tests.integration.test_m1b import output_bytes, reserve_output, row_for
 from tests.publication.test_m1c import complete, events
 from tests.concurrency.test_supervisor import child_alive, wait_path, worker_env
+from tests.processes import kill_tree
 
 
 def report(name, **values):
@@ -124,6 +126,8 @@ class Processes:
         self.recovery_env = self.directory / "recovery.env"
         self.recovery_env.write_text("\n".join(f"{k}={api.settings[k]}" for k in (
             "POSTGRES_RUNTIME_PASSWORD", "POSTGRES_PORT", "POSTGRES_DATABASE")), encoding="utf-8")
+        self.reaper = child_reaper()
+        self.reaper.__enter__()
 
     def worker(self, index=0, **changes):
         config = dict(url=self.api.url, claim_marker=str(self.directory / f"claim_{index}.json"),
@@ -161,22 +165,17 @@ class Processes:
     def kill(self, process):
         # Only a Popen identity allocated by this harness; include its venv tree.
         assert process in self.processes
-        if process.poll() is None:
-            if os.name == "nt":
-                root = next(v for k, v in os.environ.items() if k.upper() == "SYSTEMROOT")
-                result = subprocess.run([str(Path(root) / "System32/taskkill.exe"), "/PID", str(process.pid), "/T", "/F"],
-                    capture_output=True, text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
-                assert result.returncode == 0, "Owned process tree termination failed"
-            else:
-                process.kill()
-            process.wait(timeout=5)
+        kill_tree(process)
 
     def close(self):
-        for process in self.processes:
-            self.kill(process)
-            process.communicate(timeout=5)
-        assert self.directory.parent == (ROOT / ".cache/m3-processes").resolve() and self.directory.name.startswith("run_")
-        self.temporary.cleanup()
+        try:
+            for process in self.processes:
+                self.kill(process)
+                process.communicate(timeout=5)
+            assert self.directory.parent == (ROOT / ".cache/m3-processes").resolve() and self.directory.name.startswith("run_")
+            self.temporary.cleanup()
+        finally:
+            self.reaper.__exit__(None, None, None)
 
 
 @contextmanager
