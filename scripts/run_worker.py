@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 # Also strip ambient infrastructure credentials from a manually launched worker.
 for key in list(os.environ):
-    if key.startswith(("POSTGRES_", "S3_", "AWS_")) or key == "RELAY_OPERATOR_TOKEN":
+    if key.upper().startswith(("POSTGRES_", "S3_", "AWS_")) or key.upper() == "RELAY_OPERATOR_TOKEN":
         del os.environ[key]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from relay.worker.process import run
