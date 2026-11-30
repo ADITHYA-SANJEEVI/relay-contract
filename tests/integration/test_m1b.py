@@ -36,7 +36,15 @@ def active_claim(api):
     registered, body, headers = register(api)
     assert registered.status_code == 201, registered.text
     claimed = claim(api, headers)
-    assert claimed.status_code == 201, claimed.text
+    if claimed.status_code != 201:
+        # Capture clock/eligibility context without credentials or changing the
+        # immediate-claim assertion. Backward host-clock steps can delay READY.
+        with api.engine.connect() as c:
+            timing = [dict(row) for row in c.execute(sa.select(
+                db.partitions.c.status, db.partitions.c.eligible_at,
+                sa.func.clock_timestamp().label("db_time")).where(
+                db.partitions.c.job_id == UUID(response.json()["id"]))).mappings()]
+        assert claimed.status_code == 201, {"status": claimed.status_code, "timing": timing}
     return claimed.json(), headers, rows
 
 

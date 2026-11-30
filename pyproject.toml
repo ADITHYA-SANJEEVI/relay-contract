@@ -3,6 +3,8 @@ name = "relay-m0"
 version = "0.0.0"
 description = "Relay M0 real-service infrastructure compatibility gates"
 requires-python = "==3.12.*"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "boto3==1.43.107",
     "psycopg[binary]==3.3.6",

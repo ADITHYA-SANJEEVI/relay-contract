@@ -13,11 +13,13 @@ import sqlalchemy as sa
 
 from relay.db import schema as db
 from relay.workloads.reference import OUTPUT_SCHEMA, read_parquet
+from relay.worker.posix import child_reaper
 from tests.integration.conftest import ROOT, claim, submission, submit_job, verified_input
 from tests.integration.test_m1b import row_for
 from tests.publication.test_m1c import accepted_rows, events, shorten_lease
 from tests.unit.oracle import serial_oracle
 from tests.unit.test_reference import fixture_rows
+from tests.processes import kill_tree
 from .test_m2 import heartbeat, renew, report, worker_row
 
 
@@ -39,8 +41,13 @@ def wait_path(path, process, timeout=15):
 
 def child_alive(pid):
     if os.name != "nt":
-        try: os.kill(pid, 0); return True
+        # A killed orphan can remain a zombie until the host init reaps it.
+        # It cannot execute, renew ownership, or retain any open file handles.
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+            return state not in ("Z", "X")
         except ProcessLookupError: return False
+        except FileNotFoundError: return False
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.restype = ctypes.c_void_p
     kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
@@ -60,6 +67,8 @@ class Workers:
         self.temporary = tempfile.TemporaryDirectory(prefix="run_", dir=cache)
         self.directory = Path(self.temporary.name).resolve()
         assert self.directory.parent == cache
+        self.reaper = child_reaper()
+        self.reaper.__enter__()
 
     def start(self, index=0, **changes):
         config = dict(url=self.api.url, ready=str(self.directory / f"ready_{index}.json"),
@@ -73,22 +82,14 @@ class Workers:
         self.processes.append((process, config)); return process, config
 
     def close(self):
-        for process, config in self.processes:
-            if process.poll() is None: process.terminate(); process.wait(timeout=5)
-            marker = Path(config["ready"])
-            if marker.exists():
-                pid = json.loads(marker.read_text())["child_pid"]
-                if child_alive(pid):
-                    if os.name == "nt":
-                        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-                        kernel.OpenProcess.restype = ctypes.c_void_p
-                        kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
-                        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-                        handle = kernel.OpenProcess(1, False, pid)
-                        if handle: kernel.TerminateProcess(handle, 1); kernel.CloseHandle(handle)
-                    else: os.kill(pid, 15)
-        assert self.directory.name.startswith("run_") and self.directory.parent.name == "m2-workers"
-        self.temporary.cleanup()
+        try:
+            for process, _ in self.processes:
+                kill_tree(process)
+                process.communicate(timeout=5)
+            assert self.directory.name.startswith("run_") and self.directory.parent.name == "m2-workers"
+            self.temporary.cleanup()
+        finally:
+            self.reaper.__exit__(None, None, None)
 
 
 def job(api, partitions=1, lease=6):

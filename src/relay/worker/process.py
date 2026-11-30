@@ -15,12 +15,39 @@ import pyarrow as pa
 
 from relay.workloads.reference import INPUT_SCHEMA, OUTPUT_SCHEMA_HASH, WORKLOAD_DIGEST, read_parquet
 from .maintenance import Maintenance
+from .posix import child_exited, child_reaper, stop_group
 from .reconciliation import retry_same
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def stop_child(child):
+    """Stop only this launched workload and its descendants before draining pipes."""
+    if os.name != "nt":
+        stop_group(child)
+        return
+    if child.poll() is None:
+        # The Windows venv launcher may own a second Python process.
+        system_root = next(v for k, v in os.environ.items() if k.upper() == "SYSTEMROOT")
+        try:
+            subprocess.run([str(Path(system_root) / "System32" / "taskkill.exe"),
+                "/PID", str(child.pid), "/T", "/F"], stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=2,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError, subprocess.TimeoutExpired):
+            child.terminate()
+        try:
+            child.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            child.kill(); child.wait(timeout=2)
+
+
 def compute_child(client, headers, claim, maintenance, command_factory=None):
+    with child_reaper():
+        return _compute_child(client, headers, claim, maintenance, command_factory)
+
+
+def _compute_child(client, headers, claim, maintenance, command_factory):
     cache = (ROOT / ".cache" / "workers").resolve()
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="task_", dir=cache) as temporary:
@@ -48,32 +75,18 @@ def compute_child(client, headers, claim, maintenance, command_factory=None):
         # The trusted child emits only one bounded counters/identity JSON object.
         child = subprocess.Popen(command, cwd=ROOT, env=child_env, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True,
+            start_new_session=os.name != "nt",
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         try:
-            while child.poll() is None:
+            while not (child.poll() is not None if os.name == "nt" else child_exited(child)):
                 maintenance.check(); time.sleep(0.025)
             maintenance.check()
-            if child.returncode: raise RuntimeError("computation_failed")
         finally:
-            if child.poll() is None:
-                if os.name == "nt":
-                    # The Windows venv launcher may own a second Python process.
-                    # Target only our launched child and its descendants.
-                    system_root = next(v for k, v in os.environ.items() if k.upper() == "SYSTEMROOT")
-                    try:
-                        subprocess.run([str(Path(system_root) / "System32" / "taskkill.exe"),
-                            "/PID", str(child.pid), "/T", "/F"], stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, timeout=2,
-                            creationflags=subprocess.CREATE_NO_WINDOW)
-                    except (OSError, subprocess.TimeoutExpired):
-                        child.terminate()
-                else:
-                    child.terminate()
-                try: child.wait(timeout=2)
-                except subprocess.TimeoutExpired: child.kill(); child.wait(timeout=2)
+            stop_child(child)
             # Drain to EOF as well as waiting for the launcher: descendants must
             # close inherited handles before temporary task files are removed.
             stdout, _ = child.communicate(timeout=2)
+        if child.returncode: raise RuntimeError("computation_failed")
         result = json.loads(stdout)
         if result["credential_environment_present"]: raise RuntimeError("child_credential_environment")
         return output_path.read_bytes(), result

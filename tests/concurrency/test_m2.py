@@ -249,7 +249,10 @@ def test_hard_deadline_cap_and_actual_expiry_no_bypass(api):
     crossed = cross_deadline(api, hard)
     for sequence in ("3", "4", "2"):
         response = renew(api, claimed, headers, sequence)
-        assert response.status_code == 409 and response.json()["error"]["code"] == "lease_expired"
+        assert response.status_code == 409 and response.json()["error"]["code"] == "lease_expired", {
+            "sequence": sequence, "deadline": hard, "crossed_db_time": crossed,
+            "response": response.json(), "current": api.client.get(
+                f"/v1/attempts/{claimed['attempt_id']}", headers=headers).json()}
     assert heartbeat(api, headers, "100").status_code == 200
     replay = claim(api, headers, key).json()
     assert replay == claimed | {"replay": True}

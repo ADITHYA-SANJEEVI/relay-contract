@@ -1,5 +1,7 @@
 import hashlib
 import json
+import sys
+import time
 from pathlib import Path
 from uuid import UUID
 
@@ -15,6 +17,7 @@ from tests.integration.conftest import claim
 from tests.integration.test_m1b import output_bytes, reserve_output, row_for
 from tests.publication.test_m1c import complete, events, run_worker, shorten_lease
 from tests.unit.oracle import serial_oracle
+from tests.processes import freeze_tree, resume_tree
 from .helpers import (Processes, advance_eligibility, assert_backoff, attempt_history, fail_http,
     fresh_claim, new_job, new_owner, report, target_results, verify_output)
 
@@ -70,6 +73,58 @@ def test_t02_real_os_worker_crash_expiry_recovery_and_new_worker(api, phase):
             old_claim=old, expired_at=expired_at, recovery=recovery, backoff=backoff, new_worker=result,
             partial_output_authority=False, old_attempt=terminal_old)
     finally: processes.close()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Native Linux SIGSTOP/SIGCONT")
+def test_whole_worker_pause_expiry_reassignment_and_resume(api):
+    job, rows = new_job(api, lease=6)
+    processes = Processes(api)
+    stopped = []
+    try:
+        worker, config = processes.worker(mid_execution=True)
+        marker = wait_path(Path(config["claim_marker"]), worker)
+        child = wait_path(Path(config["mid_marker"]), worker)
+        old = marker["claim"]
+        # Stop the supervisor (including all renewal threads) and its known
+        # computation child. Signalling just the child models a different fault.
+        stopped = freeze_tree(worker)
+        assert {pid for pid, _ in stopped} == {worker.pid, child["child_pid"]}
+        deadline = time.monotonic() + 5
+        while True:
+            states = [Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] for pid, _ in stopped]
+            if states == ["T", "T"]:
+                break
+            assert time.monotonic() < deadline, "Owned worker did not stop"
+            time.sleep(0.01)
+        paused = row_for(api, db.attempts, old["attempt_id"])
+        cross_deadline(api, paused["lease_expires_at"])
+        assert row_for(api, db.attempts, old["attempt_id"])["last_renew_seq"] == paused["last_renew_seq"]
+        processes.recover_once()
+        assert row_for(api, db.attempts, old["attempt_id"])["status"] == "EXPIRED"
+        assert target_results(api, old["partition_id"]) == []
+        advance_eligibility(api, old)
+        winner = run_worker(api)
+        assert winner["generation"] == "2" and winner["job_id"] == job
+        accepted = target_results(api, old["partition_id"])
+        assert_oracle(api, winner, rows)
+        resume_tree(stopped)
+        stopped.clear()
+        stdout, stderr = worker.communicate(timeout=20)
+        assert worker.returncode == 1, stdout + stderr
+        assert json.loads(stdout)["error_code"] == "renewal_authority_lost"
+        assert not child_alive(child["child_pid"])
+        assert target_results(api, old["partition_id"]) == accepted
+        assert [a["status"] for a in attempt_history(api, old["partition_id"])] == ["EXPIRED", "SUCCEEDED"]
+        assert [e["type"] for e in events(api)].count("RESULT_ACCEPTED") == 1
+        report("LINUX_PAUSE", stopped_states=states, old_generation=1, accepted_generation=2,
+            resumed_error="renewal_authority_lost", child_stopped=True)
+    finally:
+        # SIGKILL also works on stopped processes; no broad session signal.
+        try:
+            processes.close()
+        finally:
+            if stopped:
+                resume_tree(stopped)
 
 
 def test_t03_real_expire_reassign_all_old_operations_have_zero_authority(api):
