@@ -1,8 +1,11 @@
 # Contributing to Relay
 
 Relay is an individual engineering project. Small, reproducible changes and
-clear evidence make reviews useful. The project license is still undecided;
-see [licensing status](docs/LICENSING.md) before submitting reusable code.
+clear evidence make reviews useful. Relay-owned code and documentation use
+[Apache-2.0](LICENSE). Contributions intentionally submitted for inclusion are
+under that license unless explicitly stated otherwise, as described in its
+contribution terms. Preserve upstream licenses and attribution; see the
+[licensing review](docs/LICENSING.md).
 
 ## Checkout and setup
 

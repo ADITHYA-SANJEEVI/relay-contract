@@ -1,23 +1,23 @@
 # Licensing status and third-party material
 
-Relay has no top-level license and no project license declaration in its Python
-or frontend metadata. A public repository is not by itself a general permission
-to reuse the code. No Relay license has been selected or added in this release.
-The owner's approval of a specific choice is required before adding one.
+Relay-owned code and documentation are licensed under **Apache-2.0**, approved by
+the repository owner on 2026-11-30. The canonical text is in [LICENSE](../LICENSE),
+with Relay attribution in [NOTICE](../NOTICE). Python and frontend package
+metadata declare the same SPDX identifier. Third-party material retains its own
+licenses and notices; this grant does not relicense those components.
 
-## Recommendation for owner approval
+## Why Apache-2.0 was selected
 
-Recommend **Apache-2.0 for Relay-owned code**, because its explicit contributor
-patent grant and patent-litigation termination terms are useful for an
-infrastructure project intended for outside contributions. It also requires
-retaining license/notices and identifying modified files on redistribution.
-[Apache-2.0 terms](https://www.apache.org/licenses/LICENSE-2.0).
+Its explicit contributor patent grant and patent-litigation termination terms
+are useful for an infrastructure project intended for outside contributions.
+It also requires retaining license/notices and identifying modified files on
+redistribution. [Apache-2.0 terms](https://www.apache.org/licenses/LICENSE-2.0).
 
 MIT is a reasonable simpler alternative: a short permissive grant with copyright
 and license notice retention, but no comparable express patent clause in its
 text. Both allow commercial use and modification; neither requires downstream
 publication of all Relay changes. [MIT terms](https://opensource.org/license/mit).
-This recommendation is an engineering assessment of those texts, not a completed
+This comparison is an engineering assessment of those texts, not a completed
 legal clearance of every transitive distribution.
 
 ## Observed dependencies and boundaries
@@ -25,7 +25,7 @@ legal clearance of every transitive distribution.
 The source-tree inspection found no vendored library source or bundled font
 files. Dependencies are installed from `uv.lock` and `frontend/package-lock.json`.
 This is not a forensic provenance guarantee. Do not relicense upstream material
-under a future Relay license.
+under the Relay license.
 
 - Installed Python metadata includes MIT, BSD, Apache-2.0, PSF-2.0 and dual-licensed
   packages, plus certifi (MPL-2.0) and psycopg/psycopg-binary (LGPL-3.0-only).
@@ -43,7 +43,7 @@ under a future Relay license.
   at `/licenses/minio-LICENSE`; the recipe records source/version identity.
   [Server license](https://github.com/minio/minio/blob/9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a/LICENSE),
   [client license](https://github.com/minio/mc/blob/RELEASE.2025-08-13T08-35-41Z/LICENSE).
-  A future permissive Relay license does not relicense either binary. Publishing
+  The Relay Apache-2.0 license does not relicense either binary. Publishing
   prebuilt images or operating modified AGPL services needs a separate check of
   corresponding-source, notices and network-source obligations. This release
   publishes a source build recipe, not a container registry image.

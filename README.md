@@ -1493,8 +1493,8 @@ Relay is an individual engineering project focused on distributed execution, fai
 ## Contributing and licensing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, test gates, bug reports and
-correctness expectations. Relay currently has no project license; public source
-availability is not an open-source license grant. The proposed license and
-third-party obligations are recorded in [licensing review](docs/LICENSING.md).
+correctness expectations. Relay-owned code and documentation are licensed under
+[Apache-2.0](LICENSE), with attribution in [NOTICE](NOTICE). Third-party components
+retain their own licenses; see the [licensing review](docs/LICENSING.md).
 The [engineering handoff](docs/UBUNTU_HANDOFF.md) explains the Linux changes and
 their evidence.
